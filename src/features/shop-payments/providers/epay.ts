@@ -3,17 +3,46 @@ import type { PaymentProviderAdapter } from "#/features/shop-payments/provider";
 import { epayCredentialSchema } from "#/features/shop-payments/provider";
 import { sha256Hex } from "#/features/shop-payments/signature";
 import { DomainError } from "#/lib/domain-error";
-import { minorToDecimal } from "#/lib/units";
+import { decimalToMinor, minorToDecimal } from "#/lib/units";
 import {
-	checkEpusdtHealth,
 	epusdtFetch,
 	epusdtMerchantOrderId,
-	epusdtUrl,
 	manualRefundMethods,
-	queryEpusdtPayment,
+	parseEpusdtJson,
 	signEpusdt,
 	verifyEpusdtSignature,
 } from "./epusdt";
+
+// Before the callback supplies trade_no, keep an explicitly tagged merchant
+// reference. Existing attempts and settled payments still contain trade_no.
+const merchantReferencePrefix = "epay-order:";
+
+const orderResponseSchema = z.object({
+	code: z.literal(1),
+	pid: z.union([z.string(), z.number().int()]).transform(String),
+	trade_no: z.string().min(1),
+	out_trade_no: z.string().min(1),
+	money: z.string().regex(/^\d+(?:\.\d{1,2})?$/),
+	status: z.union([z.literal(0), z.literal(1)]),
+});
+
+const merchantResponseSchema = z.object({
+	code: z.literal(1),
+	pid: z.union([z.string(), z.number().int()]).transform(String),
+	active: z.union([z.literal(0), z.literal(1)]),
+});
+
+function epayUrl(baseUrl: string, file: "submit.php" | "api.php") {
+	return new URL(file, `${baseUrl}/`);
+}
+
+function invalidProviderResponse() {
+	return new DomainError(
+		"payment_provider_invalid_response",
+		502,
+		"Payment provider returned an invalid response",
+	);
+}
 
 const callbackSchema = z.object({
 	pid: z.string().min(1),
@@ -28,12 +57,19 @@ const callbackSchema = z.object({
 export const epayPaymentProvider: PaymentProviderAdapter = {
 	checkoutPresentation: "redirect",
 	refundMode: "manual",
-	async createPayment(input, rawCredential, fetcher = fetch) {
+	async createPayment(input, rawCredential) {
 		const credential = epayCredentialSchema.parse(rawCredential);
+		if (input.currencyDecimals !== 2)
+			throw new DomainError(
+				"payment_currency_unsupported",
+				400,
+				"EPay V1 requires a currency with two decimal places",
+			);
+		const merchantOrderId = epusdtMerchantOrderId(input.attemptId);
 		const params: Record<string, string> = {
 			pid: credential.pid,
 			money: minorToDecimal(input.amountMinor, input.currencyDecimals),
-			out_trade_no: epusdtMerchantOrderId(input.attemptId),
+			out_trade_no: merchantOrderId,
 			notify_url: input.webhookUrl,
 			return_url: input.successUrl,
 			name: input.description,
@@ -50,39 +86,45 @@ export const epayPaymentProvider: PaymentProviderAdapter = {
 			credential.secretKey,
 			new Set(["sign", "sign_type"]),
 		);
-		const response = await epusdtFetch(
-			epusdtUrl(credential.baseUrl, "/submit.php"),
-			{
-				method: "POST",
-				headers: { "Content-Type": "application/x-www-form-urlencoded" },
-				body: new URLSearchParams(params),
-			},
-			fetcher,
-			{ expectRedirect: true },
-		);
-		const location = response.headers.get("location");
-		if (response.status < 300 || response.status >= 400 || !location)
-			throw new DomainError(
-				"payment_provider_unavailable",
-				502,
-				"Payment provider unavailable",
-			);
-		const checkoutUrl = new URL(location, credential.baseUrl).toString();
-		const providerPaymentId = new URL(checkoutUrl).pathname
-			.split("/")
-			.filter(Boolean)
-			.at(-1);
-		if (!providerPaymentId)
-			throw new DomainError(
-				"payment_provider_invalid_response",
-				502,
-				"Payment provider returned an invalid response",
-			);
-		return { providerPaymentId, checkoutUrl, expiresAt: null };
+		const checkoutUrl = epayUrl(credential.baseUrl, "submit.php");
+		checkoutUrl.search = new URLSearchParams(params).toString();
+		return {
+			providerPaymentId: `${merchantReferencePrefix}${merchantOrderId}`,
+			checkoutUrl: checkoutUrl.toString(),
+			expiresAt: null,
+		};
 	},
 	async queryPayment(providerPaymentId, rawCredential, fetcher = fetch) {
 		const credential = epayCredentialSchema.parse(rawCredential);
-		return queryEpusdtPayment(providerPaymentId, credential, fetcher);
+		const merchantReference = providerPaymentId.startsWith(
+			merchantReferencePrefix,
+		);
+		const reference = merchantReference
+			? providerPaymentId.slice(merchantReferencePrefix.length)
+			: providerPaymentId;
+		const field = merchantReference ? "out_trade_no" : "trade_no";
+		const url = epayUrl(credential.baseUrl, "api.php");
+		url.search = new URLSearchParams({
+			act: "order",
+			pid: credential.pid,
+			key: credential.secretKey,
+			[field]: reference,
+		}).toString();
+		const response = await epusdtFetch(url, {}, fetcher);
+		const parsed = orderResponseSchema.safeParse(
+			await parseEpusdtJson(response),
+		);
+		if (
+			!parsed.success ||
+			parsed.data.pid !== credential.pid ||
+			parsed.data[field] !== reference
+		)
+			throw invalidProviderResponse();
+		return {
+			status: parsed.data.status === 1 ? "succeeded" : "pending",
+			amountMinor: decimalToMinor(parsed.data.money, 2).toString(),
+			currency: null,
+		};
 	},
 	async parseWebhook(request, rawCredential) {
 		const credential = epayCredentialSchema.parse(rawCredential);
@@ -116,6 +158,21 @@ export const epayPaymentProvider: PaymentProviderAdapter = {
 	...manualRefundMethods,
 	async checkHealth(rawCredential, fetcher = fetch) {
 		const credential = epayCredentialSchema.parse(rawCredential);
-		await checkEpusdtHealth(credential, fetcher);
+		const url = epayUrl(credential.baseUrl, "api.php");
+		url.search = new URLSearchParams({
+			act: "query",
+			pid: credential.pid,
+			key: credential.secretKey,
+		}).toString();
+		const response = await epusdtFetch(url, {}, fetcher);
+		const parsed = merchantResponseSchema.safeParse(
+			await parseEpusdtJson(response),
+		);
+		if (
+			!parsed.success ||
+			parsed.data.pid !== credential.pid ||
+			parsed.data.active !== 1
+		)
+			throw invalidProviderResponse();
 	},
 };

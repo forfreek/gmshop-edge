@@ -51,6 +51,7 @@ fulfillment, and a permission-driven administration console.
   Queue/Cron provides bounded retries.
 - Quote customer-selected fiat currencies from store-owned D1 exchange rates and
   pass one immutable quote to Stripe, GMpay, EPay, or another typed adapter.
+  See [EPay V1 configuration and acceptance](EPAY.md) for EPay-compatible services.
 - Configure email/password, social, OIDC, and Telegram authentication providers
   at runtime through Better Auth without rebuilding the Worker. Telegram web
   login supports both OIDC code callbacks and verified `#tgAuthResult` Widget
