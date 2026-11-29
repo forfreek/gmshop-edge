@@ -42,6 +42,7 @@ GMShop Edge 是可部署到 Cloudflare Workers 或 Bun/Nitro Docker 容器的自
   邮件记录保存投递状态，Queue/Cron 执行有界重试。
 - 由商城在 D1 维护法币汇率，将同一份不可变报价交给 Stripe、GMpay、EPay 或其他
   类型化适配器。
+  EPay 兼容服务参见 [EPay V1 配置与验收](EPAY.zh-CN.md)。
 - 通过 Better Auth 在运行时配置邮箱密码、社交、OIDC 和 Telegram 认证 Provider，
   无需重新构建 Worker。Telegram Web 登录同时支持 OIDC code 回调和经过服务端验签的
   `#tgAuthResult` Widget 兜底，并分别保存 OIDC Client Secret 与 Bot Token。
