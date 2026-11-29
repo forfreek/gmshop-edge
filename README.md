@@ -129,6 +129,33 @@ behavior live in `src/features`, cross-domain runtime plumbing lives in
 `src/server`, and the clean-install Drizzle baseline is
 `drizzle/0000_gmshop.sql`.
 
+## Search indexing and sitemap
+
+This deployment's canonical origin is `https://xnotpro.site`, centralized in
+`src/lib/site-url.ts`. Update that constant when changing the public domain;
+canonical URLs, sharing URLs and sitemap entries must use the same origin.
+Language selection uses a cookie, so it does not generate duplicate locale URLs.
+
+`/sitemap.xml` is generated from D1 on Workers and SQLite on Bun. It includes the
+home and policy pages, plus active products with an enabled sellable item. Draft,
+trashed and non-purchasable products and private account/order/checkout/admin
+URLs are excluded. Product `lastmod` is the stored update time; fixed pages omit
+it. Responses permit five-minute HTTP caching, so removals may take that long
+to disappear from a cached sitemap. Above 1,000 products it returns a sitemap
+index with bounded `/sitemap.xml?page=N` pages. No scheduled job, manual XML
+editing, additional storage binding or database migration is needed.
+
+`robots.txt` advertises the sitemap and allows crawlers to read indexing rules.
+Private/operational routes and HTTP errors send `X-Robots-Tag: noindex, nofollow`;
+public pages remain indexable. Indexing rules do not replace authentication.
+After deployment, verify the XML and canonical URLs, then submit
+`https://xnotpro.site/sitemap.xml` in Google Search Console. Submission does not
+guarantee indexing.
+
+Regression evidence: `tests/unit/sitemap.test.ts`,
+`tests/integration/sitemap.test.ts` (empty-database migration, visibility and
+query-plan indexes), and `tests/security/response-headers.test.ts`.
+
 ## Deploy to Cloudflare Workers
 
 GMShop Edge deploys as one Worker with D1, KV, private R2, one commerce Queue,

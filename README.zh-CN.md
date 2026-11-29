@@ -110,6 +110,30 @@ R2、Queues 与 Cron；Bun 通过有界内存缓存、哈希化本地私有对�
 编排位于 `src/server`，全新安装的 Drizzle 唯一基线为
 `drizzle/0000_gmshop.sql`。
 
+## 搜索索引与网站地图
+
+此部署的规范域名为 `https://xnotpro.site`，集中定义在
+`src/lib/site-url.ts`。更换正式域名时修改该常量，使 canonical、分享地址
+和网站地图保持同一个来源。语言由 Cookie 切换，不生成重复的语言路径。
+
+`/sitemap.xml` 在 Workers 上读取 D1、在 Bun 上读取 SQLite 动态生成，
+包含首页、政策页以及至少具有一个启用销售项的已上架商品。草稿、回收站、
+没有启用销售项的商品及账户、订单、结账、后台等私有地址不进入地图。
+商品 `lastmod` 使用真实保存的更新时间；固定页不填写此字段。响应允许
+五分钟 HTTP 缓存，因此下架商品最多可能在缓存地图中保留五分钟。
+超过 1,000 个商品时自动生成索引及有界的 `/sitemap.xml?page=N` 分页，
+无需定时任务、手工维护 XML、新增存储绑定或数据库迁移。
+
+`robots.txt` 声明地图地址，并允许爬虫读取页面索引规则。私有/运维路径
+和 HTTP 错误响应携带 `X-Robots-Tag: noindex, nofollow`，公开页面保持
+可索引。索引规则不能替代身份认证。部署后验证 XML 和 canonical 地址，
+再将 `https://xnotpro.site/sitemap.xml` 提交到 Google Search Console；
+提交不保证收录。
+
+回归证据：`tests/unit/sitemap.test.ts`、
+`tests/integration/sitemap.test.ts`（空数据库迁移、可见性和查询索引）
+及 `tests/security/response-headers.test.ts`。
+
 ## 部署到 Cloudflare Workers
 
 GMShop Edge 以单个 Worker 部署，并使用 D1、KV、私有 R2、一个 commerce Queue 及其

@@ -14,6 +14,7 @@ import { Route as publicRouteRouteImport } from './routes/(public)/route'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as InstallRouteImport } from './routes/install'
 import { Route as OpenapiRouteImport } from './routes/openapi'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
 import { Route as authRegisterRouteImport } from './routes/(auth)/register'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
@@ -137,6 +138,11 @@ const InstallRoute = InstallRouteImport.update({
 const OpenapiRoute = OpenapiRouteImport.update({
   id: '/openapi',
   path: '/openapi',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const authForgotPasswordRoute = authForgotPasswordRouteImport.update({
@@ -677,6 +683,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteRouteWithChildren
   '/install': typeof InstallRoute
   '/openapi': typeof OpenapiRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/account': typeof publicAccountRouteRouteWithChildren
   '/admin/access': typeof AdminAccessRouteRouteWithChildren
   '/admin/email': typeof AdminEmailRouteRouteWithChildren
@@ -782,6 +789,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/install': typeof InstallRoute
   '/openapi': typeof OpenapiRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/forgot-password': typeof authForgotPasswordRoute
   '/register': typeof authRegisterRoute
   '/sign-in': typeof authSignInRoute
@@ -883,6 +891,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteRouteWithChildren
   '/install': typeof InstallRoute
   '/openapi': typeof OpenapiRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/(public)/account': typeof publicAccountRouteRouteWithChildren
   '/admin/access': typeof AdminAccessRouteRouteWithChildren
   '/admin/email': typeof AdminEmailRouteRouteWithChildren
@@ -991,6 +1000,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/install'
     | '/openapi'
+    | '/sitemap.xml'
     | '/account'
     | '/admin/access'
     | '/admin/email'
@@ -1096,6 +1106,7 @@ export interface FileRouteTypes {
   to:
     | '/install'
     | '/openapi'
+    | '/sitemap.xml'
     | '/forgot-password'
     | '/register'
     | '/sign-in'
@@ -1196,6 +1207,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/install'
     | '/openapi'
+    | '/sitemap.xml'
     | '/(public)/account'
     | '/admin/access'
     | '/admin/email'
@@ -1305,6 +1317,7 @@ export interface RootRouteChildren {
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   InstallRoute: typeof InstallRoute
   OpenapiRoute: typeof OpenapiRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   errors401Route: typeof errors401Route
   errors403Route: typeof errors403Route
   errors404Route: typeof errors404Route
@@ -1368,6 +1381,13 @@ declare module '@tanstack/react-router' {
       path: '/openapi'
       fullPath: '/openapi'
       preLoaderRoute: typeof OpenapiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(auth)/forgot-password': {
@@ -2368,6 +2388,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRouteRoute: AdminRouteRouteWithChildren,
   InstallRoute: InstallRoute,
   OpenapiRoute: OpenapiRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   errors401Route: errors401Route,
   errors403Route: errors403Route,
   errors404Route: errors404Route,

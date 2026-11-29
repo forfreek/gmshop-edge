@@ -11,6 +11,45 @@ import {
 import { withForwardedProtocol } from "#/server/runtime/forwarded-protocol";
 
 describe("application security headers", () => {
+	it.each([
+		"/admin",
+		"/account/orders/number",
+		"/orders",
+		"/cart",
+		"/checkout",
+		"/register",
+		"/verify-email-sent",
+		"/sign-in",
+		"/install",
+		"/api/site-logo",
+		"/CHECKOUT",
+	])("prevents indexing the private or operational path %s", (path) => {
+		const response = applySecurityHeaders(
+			new Request(`https://shop.example${path}`),
+			new Response("ok"),
+		);
+		expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+	});
+	it.each([
+		"/",
+		"/privacy",
+		"/terms",
+		"/products/11111111-1111-4111-8111-111111111111",
+		"/sitemap.xml",
+	])("does not block indexing the public path %s", (path) => {
+		const response = applySecurityHeaders(
+			new Request(`https://shop.example${path}`),
+			new Response("ok"),
+		);
+		expect(response.headers.has("x-robots-tag")).toBe(false);
+	});
+	it("prevents indexing an error on an otherwise public URL", () => {
+		const response = applySecurityHeaders(
+			new Request("https://shop.example/products/missing"),
+			new Response("Not found", { status: 404 }),
+		);
+		expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+	});
 	it("keeps one request ID for the complete request lifecycle", () => {
 		const request = new Request("https://example.com/api/test");
 		const first = requestId(request);
