@@ -1,3 +1,5 @@
+import { isPrivateSeoPath } from "#/features/seo/indexing";
+
 /**
  * Header carrying the per-request CSP nonce from the entry point to the SSR
  * renderer. Set only by the server; any client-supplied value is discarded.
@@ -20,6 +22,8 @@ export function applySecurityHeaders(
 	options: { nonce?: string | null } = {},
 ) {
 	const headers = new Headers(response.headers);
+	if (isPrivateSeoPath(new URL(request.url).pathname) || response.status >= 400)
+		headers.set("x-robots-tag", "noindex, nofollow");
 	// With a nonce, CSP3 browsers only run scripts that carry it (plus the
 	// scripts those load); 'self'/https:/'unsafe-inline' remain as the fallback
 	// for older policy levels. Without a nonce (development server) inline

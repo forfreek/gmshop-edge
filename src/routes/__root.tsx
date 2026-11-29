@@ -18,7 +18,9 @@ import { TelegramMiniAppBackButton } from "#/features/auth/components/telegram-m
 import { TelegramWidgetAutoSignIn } from "#/features/auth/components/telegram-widget-auto-sign-in";
 import { GeneralError } from "#/features/errors/general-error";
 import { NotFoundError } from "#/features/errors/not-found-error";
+import { isPrivateSeoPath } from "#/features/seo/indexing";
 import { getSiteBrandFn } from "#/features/settings/server/site-brand-entry";
+import { absoluteSiteUrl } from "#/lib/site-url";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
 import appCss from "../styles/global.css?url";
@@ -55,13 +57,22 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 	// briefly avoids re-running the server function on every child navigation.
 	staleTime: 5 * 60_000,
 	loader: () => getSiteBrandFn(),
-	head: ({ loaderData }) => {
+	head: ({ loaderData, matches }) => {
+		const pathname = matches.at(-1)?.pathname ?? "/";
+		const canonicalUrl = absoluteSiteUrl(pathname);
 		const title =
 			loaderData?.title ??
 			`${loaderData?.name ?? "GMShop Edge"} – ${m.app_title_description()}`;
 		const logoUrl = loaderData?.logoUrl ?? "/favicon.png";
 		return {
 			meta: [
+				{
+					name: "robots",
+					content: isPrivateSeoPath(pathname)
+						? "noindex, nofollow"
+						: "index, follow",
+				},
+				{ property: "og:url", content: canonicalUrl },
 				{
 					charSet: "utf-8",
 				},
@@ -94,6 +105,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 				},
 			],
 			links: [
+				{ rel: "canonical", href: canonicalUrl },
 				{
 					rel: "stylesheet",
 					href: appCss,
