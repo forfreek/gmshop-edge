@@ -12,18 +12,14 @@ export async function handleShopPaymentWebhookRequest(
 		const result = await handleShopPaymentWebhook(request, channelId, env.DB);
 		await publishPendingDeliveries(env.DB, env.COMMERCE_QUEUE);
 		await publishPendingSupplierOrders(env.DB, env.COMMERCE_QUEUE);
-		if (result.provider === "gmpay")
+		if (result.provider === "gmpay" || result.provider === "epay")
 			return new Response("ok", {
 				headers: {
 					"Cache-Control": "no-store",
 					"Content-Type": "text/plain; charset=utf-8",
 				},
 			});
-		if (
-			result.provider === "epay" ||
-			result.provider === "alipay_page" ||
-			result.provider === "alipay_wap"
-		)
+		if (result.provider === "alipay_page" || result.provider === "alipay_wap")
 			return new Response("success", {
 				headers: {
 					"Cache-Control": "no-store",

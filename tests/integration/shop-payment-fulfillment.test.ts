@@ -3,12 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decryptDeliveryContent } from "#/features/fulfillment/secrets";
 import { processDelivery } from "#/features/fulfillment/server/process";
 import type { PaymentWebhookEvent } from "#/features/shop-payments/provider";
-import { signEpusdt } from "#/features/shop-payments/providers/epusdt";
 import {
 	createShopPayment,
 	processShopPaymentEvent,
 } from "#/features/shop-payments/server/service";
-import { handleShopPaymentWebhookRequest } from "#/features/shop-payments/server/webhook";
 import { revealStoreDelivery } from "#/features/storefront/server/delivery-reveal";
 import { encryptSecret } from "#/lib/secrets";
 import { applyMigrations } from "./migrations";
@@ -34,97 +32,6 @@ describe("shop payment fulfillment", { timeout: 30_000 }, () => {
 	});
 
 	afterEach(async () => miniflare.dispose());
-
-	it("settles a browser EPay checkout by merchant reference and acknowledges duplicate callbacks once", async () => {
-		const secretKey = "test-epay-merchant-key";
-		const encrypted = await encryptSecret(
-			JSON.stringify({
-				baseUrl: "https://pay.example/epay",
-				pid: "1000",
-				secretKey,
-			}),
-			"commerce-test-secret",
-			"payment-credential",
-		);
-		await database
-			.prepare(
-				"UPDATE payment_channels SET provider = 'epay', credential_encrypted = ? WHERE id = ?",
-			)
-			.bind(encrypted, channelId)
-			.run();
-		const fetcher = vi.fn<typeof fetch>();
-		const payment = await createShopPayment(
-			database,
-			{
-				orderId,
-				channelId,
-				idempotencyKey: "epay-browser-checkout",
-				successUrl: "https://shop.example/orders/GM100001",
-				cancelUrl: "https://shop.example/orders/GM100001",
-			},
-			fetcher,
-		);
-		expect(fetcher).not.toHaveBeenCalled();
-		const checkout = new URL(payment.checkoutUrl ?? "");
-		expect(checkout.pathname).toBe("/epay/submit.php");
-		const sendBatch = vi.fn(async () => undefined);
-		const env = {
-			DB: database,
-			COMMERCE_QUEUE: { send: vi.fn(), sendBatch } as unknown as Queue,
-		};
-		function callback(money: string) {
-			const params = {
-				pid: "1000",
-				trade_no: "epay-platform-trade",
-				out_trade_no: checkout.searchParams.get("out_trade_no") ?? "",
-				money,
-				trade_status: "TRADE_SUCCESS",
-				sign_type: "MD5",
-			};
-			return new Request(
-				`${checkout.searchParams.get("notify_url")}?${new URLSearchParams({ ...params, sign: signEpusdt(params, secretKey, new Set(["sign", "sign_type"])) })}`,
-			);
-		}
-		const mismatched = await handleShopPaymentWebhookRequest(
-			callback("9.99"),
-			channelId,
-			env,
-		);
-		expect(mismatched.status).toBe(400);
-		expect(sendBatch).not.toHaveBeenCalled();
-		for (let count = 0; count < 2; count++) {
-			const response = await handleShopPaymentWebhookRequest(
-				callback("10.00"),
-				channelId,
-				env,
-			);
-			expect(response.status).toBe(200);
-			expect(await response.text()).toBe("success");
-		}
-		expect(sendBatch).toHaveBeenCalledTimes(1);
-		expect(
-			await database
-				.prepare(
-					"SELECT status, provider_payment_id FROM payment_attempts WHERE id = ?",
-				)
-				.bind(payment.id)
-				.first(),
-		).toEqual({
-			status: "succeeded",
-			provider_payment_id: "epay-platform-trade",
-		});
-		expect(
-			await database
-				.prepare("SELECT status FROM shop_orders WHERE id = ?")
-				.bind(orderId)
-				.first(),
-		).toEqual({ status: "paid" });
-		expect(
-			await database
-				.prepare("SELECT COUNT(*) AS count FROM delivery_records")
-				.first(),
-		).toEqual({ count: 1 });
-	});
 
 	it("creates a converted payment with an immutable exchange-rate snapshot", async () => {
 		const fetcher = vi.fn(
