@@ -48,6 +48,8 @@ GMShop Edge 是可部署到 Cloudflare Workers 或 Bun/Nitro Docker 容器的自
   Telegram Mini App 使用验签后的 `initData` 自动注册或登录，通过 `@tma.js/sdk`
   请求全屏并补齐缺失头像；Telegram 用户可独立绑定已验证邮箱，是否设置密码由用户
   另行决定。
+- 从商城顶部登录后默认返回首页。若登录时携带有效的站内返回路径，登录成功后
+  将返回对应的结账页、账户页或后台页面。访问后台仍需相应权限。
 - 同步由 grammY 驱动的 Webhook Bot，提供本地化商城指令和固定 Mini App 按钮；可选
   客服功能为每位 Telegram 用户映射一个 Forum Topic，双向转发消息但不保存内容，
   只信任当前群管理员，并自动关闭长时间无活动的会话。

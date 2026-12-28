@@ -2,21 +2,31 @@ import { describe, expect, it } from "vitest";
 import { safePostAuthRedirect } from "#/features/auth/post-auth-redirect";
 
 describe("post-auth redirect", () => {
-	it("preserves same-origin paths and their search and hash", () => {
-		expect(safePostAuthRedirect("/admin/orders?page=2#latest")).toBe(
-			"/admin/orders?page=2#latest",
-		);
+	it("returns storefront sign-ins without a destination to the home page", () => {
+		expect(safePostAuthRedirect(undefined)).toBe("/");
+		expect(safePostAuthRedirect(null)).toBe("/");
+		expect(safePostAuthRedirect("")).toBe("/");
 	});
 
 	it.each([
-		undefined,
+		"/me",
+		"/account/orders",
+		"/checkout?quantity=2#payment",
+		"/admin",
+		"/admin/orders?page=2#latest",
+	])("preserves an explicit return path %s", (path) => {
+		expect(safePostAuthRedirect(path)).toBe(path);
+	});
+
+	it.each([
 		"admin",
 		"//evil.example",
+		"/account/..//evil.example",
 		"/\\evil.example",
 		"/%5cevil.example",
 		"https://evil.example/admin",
 		"http://gmshop.invalid/admin",
 	])("falls back for unsafe redirect %s", (value) => {
-		expect(safePostAuthRedirect(value)).toBe("/admin");
+		expect(safePostAuthRedirect(value)).toBe("/");
 	});
 });
