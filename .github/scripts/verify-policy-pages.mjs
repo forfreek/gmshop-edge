@@ -29,8 +29,8 @@ async function verifyPolicyBrand(page, path, locale) {
 	assert.match(
 		await article.locator("section").first().innerText(),
 		locale === "zh-CN"
-			? /文件托管平台的高级会员激活码/
-			: /premium membership keys for third-party file hosting services/i,
+			? /多家文件托管平台的高级会员激活码/
+			: /premium membership keys for a range of file hosting services/i,
 	);
 	assert.match(
 		await article.locator("header").innerText(),
@@ -76,7 +76,7 @@ try {
 			assert.match(
 				await page.locator("main h1").innerText(),
 				locale === "zh-CN"
-					? /文件托管会员 Key 代售/
+					? /文件托管高级会员 Key/
 					: /Premium keys for file hosting/,
 			);
 			const footer = page.locator("footer");

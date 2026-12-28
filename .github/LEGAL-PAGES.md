@@ -5,13 +5,13 @@
 - Public URLs / 公开地址: https://digitadepot.com/privacy and https://digitadepot.com/terms
 - Effective / 生效日期: 2026-12-28
 
-The store currently resells premium membership keys for file hosting services.
+The store offers premium membership keys for multiple file hosting services.
 Customers retrieve the key from the order and redeem it with the file host.
 The provider runs the hosting service. Do not imply an official partnership.
 Google sign-in uses openid/email/profile. No ads are displayed;
 Google Analytics is planned. This change adds no analytics scripts.
 
-商城当前代售文件托管平台的高级会员激活码（Key）。顾客从订单中领取激活码，
+商城提供多家文件托管平台的高级会员激活码（Key）。顾客从订单中领取激活码，
 再到对应平台兑换。文件托管服务由各平台提供，文案不暗示官方授权。
 Google 登录仅使用基本身份与邮箱权限。不投放广告，Google Analytics 为计划接入，
 本变更不安装统计脚本。
