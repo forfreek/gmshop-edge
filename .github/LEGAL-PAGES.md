@@ -3,14 +3,16 @@
 - Operator / 经营者署名: 数字商城 · DigitaDepot
 - Contact / 联系方式: support@digitadepot.com
 - Public URLs / 公开地址: https://digitadepot.com/privacy and https://digitadepot.com/terms
-- Effective / 生效日期: 2026-11-26
+- Effective / 生效日期: 2026-12-28
 
-Confirmed scope: digital products, gift cards, cloud-storage memberships and AI
-service entitlements. AI access is delivered; this store does not accept prompts
-or file uploads. Google sign-in uses openid/email/profile. No ads are displayed;
+The store currently resells premium membership keys for file hosting services.
+Customers retrieve the key from the order and redeem it with the file host.
+The provider runs the hosting service. Do not imply an official partnership.
+Google sign-in uses openid/email/profile. No ads are displayed;
 Google Analytics is planned. This change adds no analytics scripts.
 
-已确认业务为虚拟商品、礼品卡、网盘会员及 AI 使用权益；本站不接收 AI 提示词或文件。
+商城当前代售文件托管平台的高级会员激活码（Key）。顾客从订单中领取激活码，
+再到对应平台兑换。文件托管服务由各平台提供，文案不暗示官方授权。
 Google 登录仅使用基本身份与邮箱权限。不投放广告，Google Analytics 为计划接入，
 本变更不安装统计脚本。
 

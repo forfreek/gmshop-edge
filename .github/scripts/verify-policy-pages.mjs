@@ -14,7 +14,7 @@ const { chromium } = await import(
 const output = join(root, "policy-screenshots");
 await mkdir(output, { recursive: true });
 
-async function verifyPolicyBrand(page, path) {
+async function verifyPolicyBrand(page, path, locale) {
 	const url = `https://digitadepot.com${path}`;
 	assert.match(await page.title(), /数字商城 · DigitaDepot/);
 	assert.equal(
@@ -26,6 +26,12 @@ async function verifyPolicyBrand(page, path) {
 		url,
 	);
 	const article = page.locator("article");
+	assert.match(
+		await article.locator("section").first().innerText(),
+		locale === "zh-CN"
+			? /文件托管平台的高级会员激活码/
+			: /premium membership keys for third-party file hosting services/i,
+	);
 	assert.match(
 		await article.locator("header").innerText(),
 		/数字商城 · DigitaDepot.*https:\/\/digitadepot\.com/s,
@@ -67,6 +73,12 @@ try {
 			});
 			assert.equal(response.status(), 200);
 			await page.locator(".startup-splash").waitFor({ state: "detached" });
+			assert.match(
+				await page.locator("main h1").innerText(),
+				locale === "zh-CN"
+					? /文件托管会员 Key 代售/
+					: /Premium keys for file hosting/,
+			);
 			const footer = page.locator("footer");
 			await footer
 				.getByRole("link", {
@@ -82,7 +94,7 @@ try {
 					exact: true,
 				})
 				.waitFor();
-			await verifyPolicyBrand(page, "/privacy");
+			await verifyPolicyBrand(page, "/privacy", locale);
 			await page.locator(".startup-splash").waitFor({ state: "detached" });
 			assert.equal(
 				await page.locator("article h1").innerText(),
@@ -122,7 +134,7 @@ try {
 				await page.locator("article h1").innerText(),
 				locale === "zh-CN" ? "使用条款" : "Terms of Service",
 			);
-			await verifyPolicyBrand(page, "/terms");
+			await verifyPolicyBrand(page, "/terms", locale);
 			await page.locator(".startup-splash").waitFor({ state: "detached" });
 			assert((await page.locator("article h2").count()) >= 9);
 			assert(

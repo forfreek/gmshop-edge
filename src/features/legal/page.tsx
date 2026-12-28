@@ -44,7 +44,7 @@ export function LegalPolicyPage({ kind }: { kind: PolicyKind }) {
 					{privacy ? m.legal_privacy_title() : m.legal_terms_title()}
 				</h1>
 				<p className="mt-4 text-muted-foreground text-sm">
-					{m.legal_updated()} <time dateTime="2026-11-26">2026-11-26</time>
+					{m.legal_updated()} <time dateTime="2026-12-28">2026-12-28</time>
 				</p>
 				<p className="mt-5 text-pretty leading-8">
 					{privacy
