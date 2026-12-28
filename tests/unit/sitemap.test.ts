@@ -24,13 +24,13 @@ describe("storefront sitemap", () => {
 		const head = createDefaultSeoHead({ path });
 		expect(head.links).toContainEqual({
 			rel: "canonical",
-			href: `https://xnotpro.site${path}`,
+			href: `https://digitadepot.com${path}`,
 		});
 		expect(head.meta).toContainEqual({
 			property: "og:url",
-			content: `https://xnotpro.site${path}`,
+			content: `https://digitadepot.com${path}`,
 		});
-		expect(absoluteSiteUrl("/")).toBe("https://xnotpro.site/");
+		expect(absoluteSiteUrl("/")).toBe("https://digitadepot.com/");
 	});
 	it("lists public fixed pages even when there are no products", async () => {
 		const { db } = database(0);
@@ -43,7 +43,7 @@ describe("storefront sitemap", () => {
 			'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
 		);
 		expect(body.match(/<loc>/g)).toHaveLength(3);
-		expect(body).toContain("https://xnotpro.site/privacy");
+		expect(body).toContain("https://digitadepot.com/privacy");
 		expect(body).not.toContain("untrusted.example");
 		expect(body).not.toContain("lastmod");
 		expect(response.headers.get("content-type")).toBe(
@@ -58,7 +58,7 @@ describe("storefront sitemap", () => {
 		};
 		const { db, prepare, bind } = database(1_001, [row]);
 		const index = await sitemapResponse(
-			new Request("https://xnotpro.site/sitemap.xml"),
+			new Request("https://digitadepot.com/sitemap.xml"),
 			db,
 		);
 		const indexBody = await index.text();
@@ -66,7 +66,7 @@ describe("storefront sitemap", () => {
 		expect(indexBody).toContain("sitemap.xml?page=2");
 		expect(prepare).toHaveBeenCalledTimes(1);
 		const page = await sitemapResponse(
-			new Request("https://xnotpro.site/sitemap.xml?page=2"),
+			new Request("https://digitadepot.com/sitemap.xml?page=2"),
 			db,
 		);
 		const body = await page.text();
@@ -87,7 +87,7 @@ describe("storefront sitemap", () => {
 		expect(
 			(
 				await sitemapResponse(
-					new Request(`https://xnotpro.site/sitemap.xml?${search}`),
+					new Request(`https://digitadepot.com/sitemap.xml?${search}`),
 					db,
 				)
 			).status,
@@ -99,7 +99,7 @@ describe("storefront sitemap", () => {
 		expect(
 			(
 				await sitemapResponse(
-					new Request("https://xnotpro.site/sitemap.xml?page=2"),
+					new Request("https://digitadepot.com/sitemap.xml?page=2"),
 					db,
 				)
 			).status,

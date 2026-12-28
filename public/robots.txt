@@ -2,4 +2,4 @@
 User-agent: *
 Disallow:
 
-Sitemap: https://xnotpro.site/sitemap.xml
+Sitemap: https://digitadepot.com/sitemap.xml

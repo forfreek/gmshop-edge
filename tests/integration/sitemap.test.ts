@@ -42,7 +42,7 @@ describe("sitemap D1 visibility and query plan", () => {
 	}, 60_000);
 	afterAll(async () => miniflare?.dispose());
 	it("only exposes active products with enabled sellable items and immediately reflects unpublishing", async () => {
-		const request = new Request("https://xnotpro.site/sitemap.xml");
+		const request = new Request("https://digitadepot.com/sitemap.xml");
 		const body = await (await sitemapResponse(request, db)).text();
 		expect(body).toContain(`/products/${ids[0]}`);
 		for (const id of ids.slice(1))

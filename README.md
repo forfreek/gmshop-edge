@@ -131,9 +131,11 @@ behavior live in `src/features`, cross-domain runtime plumbing lives in
 
 ## Search indexing and sitemap
 
-This deployment's canonical origin is `https://xnotpro.site`, centralized in
+This deployment's canonical origin is `https://digitadepot.com`, centralized in
 `src/lib/site-url.ts`. Update that constant when changing the public domain;
 canonical URLs, sharing URLs and sitemap entries must use the same origin.
+When switching domains, also update `public/robots.txt`, the policy contact email
+and the browser checks. Verify the store name, Origin and Allowed Hosts in admin.
 Language selection uses a cookie, so it does not generate duplicate locale URLs.
 
 `/sitemap.xml` is generated from D1 on Workers and SQLite on Bun. It includes the
@@ -149,7 +151,7 @@ editing, additional storage binding or database migration is needed.
 Private/operational routes and HTTP errors send `X-Robots-Tag: noindex, nofollow`;
 public pages remain indexable. Indexing rules do not replace authentication.
 After deployment, verify the XML and canonical URLs, then submit
-`https://xnotpro.site/sitemap.xml` in Google Search Console. Submission does not
+`https://digitadepot.com/sitemap.xml` in Google Search Console. Submission does not
 guarantee indexing.
 
 Regression evidence: `tests/unit/sitemap.test.ts`,

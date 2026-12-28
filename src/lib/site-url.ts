@@ -1,4 +1,4 @@
-export const SITE_URL = "https://xnotpro.site";
+export const SITE_URL = "https://digitadepot.com";
 
 export function absoluteSiteUrl(pathOrUrl: string) {
 	if (/^https?:\/\//.test(pathOrUrl)) return pathOrUrl;

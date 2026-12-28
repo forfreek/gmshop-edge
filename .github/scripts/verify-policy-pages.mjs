@@ -13,6 +13,31 @@ const { chromium } = await import(
 );
 const output = join(root, "policy-screenshots");
 await mkdir(output, { recursive: true });
+
+async function verifyPolicyBrand(page, path) {
+	const url = `https://digitadepot.com${path}`;
+	assert.match(await page.title(), /数字商城 · DigitaDepot/);
+	assert.equal(
+		await page.locator('link[rel="canonical"]').getAttribute("href"),
+		url,
+	);
+	assert.equal(
+		await page.locator('meta[property="og:url"]').getAttribute("content"),
+		url,
+	);
+	const article = page.locator("article");
+	assert.match(
+		await article.locator("header").innerText(),
+		/数字商城 · DigitaDepot.*https:\/\/digitadepot\.com/s,
+	);
+	assert.equal(
+		await article
+			.locator('a[href="mailto:support@digitadepot.com"]')
+			.innerText(),
+		"support@digitadepot.com",
+	);
+}
+
 const browser = await chromium.launch();
 try {
 	for (const locale of ["zh-CN", "en-US"]) {
@@ -28,7 +53,7 @@ try {
 				{
 					name: "PARAGLIDE_LOCALE",
 					value: locale,
-					url: "https://xnotpro.site",
+					url: "https://digitadepot.com",
 				},
 			]);
 			const page = await context.newPage();
@@ -37,7 +62,7 @@ try {
 			page.on("console", (message) => {
 				if (message.type() === "error") errors.push(message.text());
 			});
-			const response = await page.goto("https://xnotpro.site/", {
+			const response = await page.goto("https://digitadepot.com/", {
 				waitUntil: "networkidle",
 			});
 			assert.equal(response.status(), 200);
@@ -49,7 +74,7 @@ try {
 					exact: true,
 				})
 				.click();
-			await page.waitForURL("https://xnotpro.site/privacy");
+			await page.waitForURL("https://digitadepot.com/privacy");
 			await page
 				.getByRole("heading", {
 					level: 1,
@@ -57,17 +82,11 @@ try {
 					exact: true,
 				})
 				.waitFor();
-			assert.match(await page.title(), /XNotPro/);
+			await verifyPolicyBrand(page, "/privacy");
 			await page.locator(".startup-splash").waitFor({ state: "detached" });
 			assert.equal(
 				await page.locator("article h1").innerText(),
 				locale === "zh-CN" ? "隐私政策" : "Privacy Policy",
-			);
-			assert.equal(
-				await page
-					.locator('article a[href="mailto:support@xnotpro.site"]')
-					.count(),
-				1,
 			);
 			await page.screenshot({
 				path: join(
@@ -91,7 +110,7 @@ try {
 				})
 				.focus();
 			await page.keyboard.press("Enter");
-			await page.waitForURL("https://xnotpro.site/terms");
+			await page.waitForURL("https://digitadepot.com/terms");
 			await page
 				.getByRole("heading", {
 					level: 1,
@@ -103,12 +122,7 @@ try {
 				await page.locator("article h1").innerText(),
 				locale === "zh-CN" ? "使用条款" : "Terms of Service",
 			);
-			assert.equal(
-				await page
-					.locator('article a[href="mailto:support@xnotpro.site"]')
-					.count(),
-				1,
-			);
+			await verifyPolicyBrand(page, "/terms");
 			await page.locator(".startup-splash").waitFor({ state: "detached" });
 			assert((await page.locator("article h2").count()) >= 9);
 			assert(

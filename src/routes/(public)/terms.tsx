@@ -4,8 +4,7 @@ import { m } from "#/paraglide/messages";
 
 export const Route = createFileRoute("/(public)/terms")({
 	head: () => ({
-		meta: [{ title: `${m.legal_terms_title()} | XNotPro` }],
-		links: [{ rel: "canonical", href: "https://xnotpro.site/terms" }],
+		meta: [{ title: `${m.legal_terms_title()} | ${m.legal_operator()}` }],
 	}),
 	component: () => <LegalPolicyPage kind="terms" />,
 });
