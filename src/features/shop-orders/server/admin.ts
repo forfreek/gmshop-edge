@@ -18,6 +18,7 @@ import {
 	requestShopRefund,
 	retryShopRefund,
 } from "#/features/shop-payments/server/refunds";
+import { queryEpayAttempt } from "#/features/shop-payments/server/service";
 import { DomainError } from "#/lib/domain-error";
 import { createAuditStatement } from "#/server/audit";
 import { getAdminServerContext } from "#/server/context";
@@ -97,6 +98,24 @@ export const listShopOrdersFn = createServerFn({ method: "GET" })
 				(count?.results[0] as { total?: unknown } | undefined)?.total ?? 0,
 			),
 		};
+	});
+
+export const queryEpayAttemptFn = createServerFn({ method: "POST" })
+	.validator((input: z.input<typeof orderIdSchema>) =>
+		orderIdSchema.parse(input),
+	)
+	.handler(async ({ data }) => {
+		const { currentUser, db, request } = await getAdminServerContext(
+			systemPermission("orders", "read"),
+		);
+		const status = await queryEpayAttempt(db.$client, data.id);
+		await createAuditStatement(db.$client, request, currentUser.id, {
+			action: "payment_attempt.queried",
+			targetType: "payment_attempt",
+			targetId: data.id,
+			after: { status },
+		}).run();
+		return { status };
 	});
 
 export const getShopOrderFn = createServerFn({ method: "GET" })
@@ -389,6 +408,7 @@ function presentPayment(row: Record<string, unknown>) {
 	return {
 		id: String(row.id),
 		channelName: String(row.channel_name),
+		canQueryEpay: row.provider === "epay" && Boolean(row.provider_payment_id),
 		provider: String(row.provider),
 		status: String(row.status),
 		amountMinor: String(row.amount_minor),

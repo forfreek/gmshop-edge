@@ -36,6 +36,7 @@ import {
 import {
 	getShopOrderFn,
 	listShopOrdersFn,
+	queryEpayAttemptFn,
 	requestShopRefundFn,
 	retryShopRefundFn,
 	saveShopOrderAdminNoteFn,
@@ -485,6 +486,12 @@ function OrderDetailModal({
 	onManageAfterSale: (afterSale: OrderDetail["afterSales"][number]) => void;
 	onRetryRefund: (id: string) => void;
 }) {
+	const queryPayment = useMutation({
+		mutationFn: queryEpayAttemptFn,
+		onSuccess: ({ status }) =>
+			toast.info(m.epay_query_result({ status: statusLabel(status) })),
+		onError: () => toast.error(m.epay_invalid()),
+	});
 	return (
 		<ProModal
 			open={Boolean(detail)}
@@ -544,12 +551,25 @@ function OrderDetailModal({
 					<DetailSection title={m.shop_orders_payments()}>
 						{detail.payments.length ? (
 							detail.payments.map((payment) => (
-								<DetailRow
-									key={payment.id}
-									title={`${payment.channelName} · ${payment.provider}`}
-									meta={`${formatDateTime(payment.createdAt)} · ${payment.exchangeRateSource} ${payment.exchangeRate}`}
-									value={`${formatMinorAmount(payment.amountMinor, payment.currency, payment.currencyDecimals)} · ${statusLabel(payment.status)}`}
-								/>
+								<div key={payment.id} className="space-y-1">
+									<DetailRow
+										title={`${payment.channelName} · ${payment.provider}`}
+										meta={`${formatDateTime(payment.createdAt)} · ${payment.exchangeRateSource} ${payment.exchangeRate}`}
+										value={`${formatMinorAmount(payment.amountMinor, payment.currency, payment.currencyDecimals)} · ${statusLabel(payment.status)}`}
+									/>
+									{payment.canQueryEpay ? (
+										<ProButton
+											size="sm"
+											variant="outline"
+											disabled={queryPayment.isPending}
+											onClick={() =>
+												queryPayment.mutate({ data: { id: payment.id } })
+											}
+										>
+											{m.epay_query()}
+										</ProButton>
+									) : null}
+								</div>
 							))
 						) : (
 							<Empty />

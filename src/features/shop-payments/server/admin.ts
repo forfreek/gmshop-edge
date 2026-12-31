@@ -307,6 +307,7 @@ export const testPaymentChannelFn = createServerFn({ method: "POST" })
 				"Payment configuration unavailable",
 			);
 		const now = Date.now();
+		let reason: string | null = null;
 		let status: "healthy" | "unhealthy" = "healthy";
 		try {
 			const credential = JSON.parse(
@@ -317,8 +318,26 @@ export const testPaymentChannelFn = createServerFn({ method: "POST" })
 				),
 			) as unknown;
 			await getPaymentProvider(channel.provider).checkHealth(credential);
-		} catch {
+		} catch (error) {
 			status = "unhealthy";
+			if (channel.provider === "epay") {
+				const code = error instanceof DomainError ? error.code : "";
+				reason = [
+					"epay_endpoint_missing",
+					"epay_access_denied",
+					"epay_merchant_rejected",
+					"epay_pid_mismatch",
+					"epay_merchant_disabled",
+				].includes(code)
+					? code
+					: [
+								"outbound_request_failed",
+								"outbound_dns_unavailable",
+								"payment_provider_unavailable",
+							].includes(code)
+						? "epay_network"
+						: "epay_invalid";
+			}
 		}
 		await db.$client.batch([
 			db.$client
@@ -330,10 +349,10 @@ export const testPaymentChannelFn = createServerFn({ method: "POST" })
 				action: "payment_channel.health_checked",
 				targetType: "payment_channel",
 				targetId: data.id,
-				after: { status },
+				after: { status, reason },
 			}),
 		]);
-		return { id: data.id, status };
+		return { id: data.id, status, reason };
 	});
 
 export const uploadPaymentChannelLogoFn = createServerFn({ method: "POST" })

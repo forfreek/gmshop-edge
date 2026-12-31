@@ -167,6 +167,13 @@ export const gmpayCredentialSchema = epusdtCredentialSchema();
 export const epayCredentialSchema = epusdtCredentialSchema()
 	.extend({ paymentMethod: paymentMethodSchema })
 	.superRefine((value, context) => {
+		if (/[?#]|\/(?:submit|mapi|api)\.php$/i.test(value.baseUrl))
+			context.addIssue({
+				code: "custom",
+				path: ["baseUrl"],
+				message:
+					"EPay service URL must be a base URL without query or fragment",
+			});
 		if (/^\d+$/.test(value.pid)) return;
 		context.addIssue({
 			code: "custom",

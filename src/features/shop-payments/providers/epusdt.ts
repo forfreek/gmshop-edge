@@ -1,10 +1,5 @@
-import { md5 } from "@noble/hashes/legacy.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import { z } from "zod";
-import type {
-	PaymentProviderAdapter,
-	PaymentQuery,
-} from "#/features/shop-payments/provider";
+import type { PaymentProviderAdapter } from "#/features/shop-payments/provider";
 import {
 	constantTimeEqual,
 	hmacSha256Hex,
@@ -14,8 +9,6 @@ import {
 	fetchOutbound,
 	type OutboundFetchOptions,
 } from "#/server/outbound-fetch";
-
-const encoder = new TextEncoder();
 
 /**
  * Requests to operator-configured Epusdt-compatible gateways go through the
@@ -36,14 +29,6 @@ export function epusdtFetch(
 	});
 }
 
-const statusResponseSchema = z.object({
-	status_code: z.literal(200),
-	data: z.object({
-		trade_id: z.string().min(1),
-		status: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
-	}),
-});
-
 const healthResponseSchema = z.object({ status_code: z.literal(200) });
 
 export type EpusdtCredential = {
@@ -58,21 +43,6 @@ export function epusdtUrl(baseUrl: string, pathname: string) {
 
 export function epusdtMerchantOrderId(attemptId: string) {
 	return attemptId.replaceAll("-", "").slice(0, 32);
-}
-
-export function signEpusdt(
-	params: Record<string, string>,
-	secretKey: string,
-	excluded: ReadonlySet<string>,
-) {
-	const canonical = Object.entries(params)
-		.filter(([key, value]) => value !== "" && !excluded.has(key))
-		.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-		.map(([key, value]) => `${key}=${value}`)
-		.join("&");
-	return bytesToHex(
-		md5(encoder.encode(`${canonical}${secretKey}`)),
-	).toLowerCase();
 }
 
 export function gmpaySignaturePayload(
@@ -106,56 +76,6 @@ export async function verifyGmpaySignature(
 			401,
 			"Invalid signature",
 		);
-}
-
-export function verifyEpusdtSignature(
-	params: Record<string, string>,
-	secretKey: string,
-	signatureField: "signature" | "sign",
-) {
-	const provided = params[signatureField] ?? "";
-	const excluded =
-		signatureField === "signature"
-			? new Set(["signature"])
-			: new Set(["sign", "sign_type"]);
-	if (
-		!provided ||
-		!constantTimeEqual(
-			provided.toLowerCase(),
-			signEpusdt(params, secretKey, excluded),
-		)
-	)
-		throw new DomainError(
-			"invalid_payment_signature",
-			401,
-			"Invalid signature",
-		);
-}
-
-export async function queryEpusdtPayment(
-	providerPaymentId: string,
-	credential: EpusdtCredential,
-	fetcher: typeof fetch,
-): Promise<PaymentQuery> {
-	const response = await epusdtFetch(
-		epusdtUrl(
-			credential.baseUrl,
-			`/pay/check-status/${encodeURIComponent(providerPaymentId)}`,
-		),
-		{},
-		fetcher,
-	);
-	const result = statusResponseSchema.parse(await parseEpusdtJson(response));
-	return {
-		status:
-			result.data.status === 2
-				? "succeeded"
-				: result.data.status === 3
-					? "expired"
-					: "pending",
-		amountMinor: null,
-		currency: null,
-	};
 }
 
 export async function checkEpusdtHealth(

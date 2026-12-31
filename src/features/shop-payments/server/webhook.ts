@@ -12,14 +12,18 @@ export async function handleShopPaymentWebhookRequest(
 		const result = await handleShopPaymentWebhook(request, channelId, env.DB);
 		await publishPendingDeliveries(env.DB, env.COMMERCE_QUEUE);
 		await publishPendingSupplierOrders(env.DB, env.COMMERCE_QUEUE);
-		if (result.provider === "gmpay" || result.provider === "epay")
+		if (result.provider === "gmpay")
 			return new Response("ok", {
 				headers: {
 					"Cache-Control": "no-store",
 					"Content-Type": "text/plain; charset=utf-8",
 				},
 			});
-		if (result.provider === "alipay_page" || result.provider === "alipay_wap")
+		if (
+			result.provider === "epay" ||
+			result.provider === "alipay_page" ||
+			result.provider === "alipay_wap"
+		)
 			return new Response("success", {
 				headers: {
 					"Cache-Control": "no-store",
@@ -35,11 +39,19 @@ export async function handleShopPaymentWebhookRequest(
 			headers: { "Cache-Control": "no-store" },
 		});
 	} catch (error) {
-		if (error instanceof DomainError)
+		if (error instanceof DomainError) {
+			console.warn(
+				JSON.stringify({
+					event: "payment.webhook_rejected",
+					code: error.code,
+					status: error.status,
+				}),
+			);
 			return Response.json(
 				{ code: error.code },
 				{ status: error.status, headers: { "Cache-Control": "no-store" } },
 			);
+		}
 		return Response.json(
 			{ code: "payment_webhook_failed" },
 			{ status: 500, headers: { "Cache-Control": "no-store" } },

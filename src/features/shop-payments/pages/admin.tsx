@@ -10,7 +10,7 @@ import {
 	Plus,
 	Trash2,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
 	type ConfigurationLogoDraft,
@@ -71,6 +71,7 @@ export function PaymentConfigurationsPage() {
 		staleTime: 60_000,
 	});
 	const [refreshKey, setRefreshKey] = useState(0);
+	const newChannelButton = useRef<HTMLButtonElement>(null);
 	const [creatingProvider, setCreatingProvider] = useState<
 		(typeof paymentProviderValues)[number] | null
 	>(null);
@@ -78,6 +79,11 @@ export function PaymentConfigurationsPage() {
 	const [creatingLogo, setCreatingLogo] =
 		useState<ConfigurationLogoDraft | null>(null);
 	const [deleting, setDeleting] = useState<Channel | null>(null);
+	function closeNewChannel() {
+		setCreatingProvider(null);
+		setCreatingLogo(null);
+		requestAnimationFrame(() => newChannelButton.current?.focus());
+	}
 	const refresh = useCallback(async () => {
 		await client.invalidateQueries({
 			queryKey: ["admin", "payment-configurations"],
@@ -116,7 +122,19 @@ export function PaymentConfigurationsPage() {
 	});
 	const test = useMutation({
 		mutationFn: testPaymentChannelFn,
-		onSuccess: async () => {
+		onSuccess: async ({ reason }) => {
+			if (reason) {
+				const reasons: Record<string, () => string> = {
+					epay_endpoint_missing: m.epay_endpoint_missing,
+					epay_access_denied: m.epay_access_denied,
+					epay_merchant_rejected: m.epay_merchant_rejected,
+					epay_pid_mismatch: m.epay_pid_mismatch,
+					epay_merchant_disabled: m.epay_merchant_disabled,
+					epay_network: m.epay_network,
+					epay_invalid: m.epay_invalid,
+				};
+				toast.error((reasons[reason] ?? m.epay_invalid)());
+			}
 			await refresh();
 		},
 		onError: showError,
@@ -257,7 +275,7 @@ export function PaymentConfigurationsPage() {
 					actions={
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
-								<ProButton>
+								<ProButton ref={newChannelButton}>
 									<Plus />
 									{m.common_new()}
 									<ChevronDown />
@@ -306,8 +324,7 @@ export function PaymentConfigurationsPage() {
 					open
 					onOpenChange={(open) => {
 						if (open) return;
-						setCreatingProvider(null);
-						setCreatingLogo(null);
+						closeNewChannel();
 					}}
 					title={m.payment_channels_new()}
 					schema={channelFormSchema(false)}
@@ -325,8 +342,7 @@ export function PaymentConfigurationsPage() {
 								data: { id: channel.id, ...creatingLogo },
 							});
 						await refresh();
-						setCreatingProvider(null);
-						setCreatingLogo(null);
+						closeNewChannel();
 					}}
 					onFinishFailed={showError}
 					modalClassName="sm:max-w-2xl"
@@ -611,18 +627,14 @@ function channelFormSchema(editing: boolean) {
 			label: m.payment_channels_epusdt_token(),
 			tooltip: m.payment_channels_epusdt_asset_hint(),
 			hidden: (values: Record<string, unknown>) =>
-				values.type !== "gmpay" &&
-				values.type !== "epay" &&
-				values.type !== "cryptomus",
+				values.type !== "gmpay" && values.type !== "cryptomus",
 		},
 		{
 			name: "defaultNetwork",
 			label: m.payment_channels_epusdt_network(),
 			tooltip: m.payment_channels_epusdt_asset_hint(),
 			hidden: (values: Record<string, unknown>) =>
-				values.type !== "gmpay" &&
-				values.type !== "epay" &&
-				values.type !== "cryptomus",
+				values.type !== "gmpay" && values.type !== "cryptomus",
 		},
 	];
 }
