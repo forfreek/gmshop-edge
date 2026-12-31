@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { epayPaymentProvider } from "#/features/shop-payments/providers/epay";
 import {
-	signEpusdt,
-	signGmpay,
-} from "#/features/shop-payments/providers/epusdt";
+	epayPaymentProvider,
+	signEpay,
+} from "#/features/shop-payments/providers/epay";
+import { signGmpay } from "#/features/shop-payments/providers/epusdt";
 import { gmpayPaymentProvider } from "#/features/shop-payments/providers/gmpay";
 import { stripePaymentProvider } from "#/features/shop-payments/providers/stripe";
 import { hmacSha256Hex } from "#/features/shop-payments/signature";
@@ -189,33 +189,35 @@ describe("shop payment providers", () => {
 		expect(fetcher).toHaveBeenCalledTimes(1);
 	});
 
-	it("creates EPay redirects and verifies its GET callback", async () => {
-		const fetcher = vi.fn(
-			async (input: RequestInfo | URL, init?: RequestInit) => {
-				expect(String(input)).toBe("https://pay.example.com/submit.php");
-				expect(init?.redirect).toBe("manual");
-				const body = new URLSearchParams(String(init?.body));
-				expect(body.get("type")).toBe("wxpay");
-				expect(body.get("token")).toBe("usdt");
-				expect(body.get("network")).toBe("tron");
-				expect(body.get("sign_type")).toBe("MD5");
-				return new Response(null, {
-					status: 302,
-					headers: { location: "/pay/checkout-counter/trade-epay-1" },
-				});
+	it("creates a signed browser EPay checkout and verifies its GET callback", async () => {
+		const fetcher = vi.fn<typeof fetch>();
+		const payment = await epayPaymentProvider.createPayment(
+			paymentInput({ defaultToken: "usdt", defaultNetwork: "tron" }),
+			{
+				...epusdtCredential(),
+				baseUrl: "https://pay.example.com/epay",
+				paymentMethod: "wxpay",
 			},
+			fetcher,
 		);
-		await expect(
-			epayPaymentProvider.createPayment(
-				paymentInput({ defaultToken: "usdt", defaultNetwork: "tron" }),
-				{ ...epusdtCredential(), paymentMethod: "wxpay" },
-				fetcher,
-			),
-		).resolves.toEqual({
-			providerPaymentId: "trade-epay-1",
-			checkoutUrl: "https://pay.example.com/pay/checkout-counter/trade-epay-1",
+		expect(payment).toMatchObject({
+			providerPaymentId: "epay-order:11111111111141118111111111111111",
 			expiresAt: null,
 		});
+		expect(fetcher).not.toHaveBeenCalled();
+		const url = new URL(payment.checkoutUrl);
+		expect(url.pathname).toBe("/epay/submit.php");
+		expect(url.searchParams.get("type")).toBe("wxpay");
+		expect(url.searchParams.has("token")).toBe(false);
+		expect(url.searchParams.has("network")).toBe(false);
+		expect(url.searchParams.has("currency")).toBe(false);
+		expect(url.searchParams.get("money")).toBe("123.45");
+		expect(url.searchParams.get("notify_url")).toBe(paymentInput().webhookUrl);
+		expect(url.searchParams.get("return_url")).toBe(paymentInput().successUrl);
+		expect(url.searchParams.has("key")).toBe(false);
+		expect(url.searchParams.get("sign")).toBe(
+			signEpay(Object.fromEntries(url.searchParams), "epusdt_secret_key"),
+		);
 
 		const callback = {
 			pid: "1000",
@@ -229,11 +231,7 @@ describe("shop payment providers", () => {
 		};
 		const query = new URLSearchParams({
 			...callback,
-			sign: signEpusdt(
-				callback,
-				"epusdt_secret_key",
-				new Set(["sign", "sign_type"]),
-			),
+			sign: signEpay(callback, "epusdt_secret_key"),
 		});
 		await expect(
 			epayPaymentProvider.parseWebhook(
@@ -245,6 +243,15 @@ describe("shop payment providers", () => {
 			amountDecimal: "123.4500",
 			merchantOrderId: "11111111111141118111111111111111",
 		});
+	});
+
+	it("rejects EPay currencies with a different minor-unit scale", async () => {
+		await expect(
+			epayPaymentProvider.createPayment(
+				paymentInput({ currency: "KWD", currencyDecimals: 3 }),
+				epusdtCredential(),
+			),
+		).rejects.toMatchObject({ code: "payment_currency_unsupported" });
 	});
 
 	it("only fulfils Stripe sessions whose payment actually settled", async () => {

@@ -116,7 +116,19 @@ export function PaymentConfigurationsPage() {
 	});
 	const test = useMutation({
 		mutationFn: testPaymentChannelFn,
-		onSuccess: async () => {
+		onSuccess: async ({ reason }) => {
+			if (reason) {
+				const reasons: Record<string, () => string> = {
+					epay_endpoint_missing: m.epay_endpoint_missing,
+					epay_access_denied: m.epay_access_denied,
+					epay_merchant_rejected: m.epay_merchant_rejected,
+					epay_pid_mismatch: m.epay_pid_mismatch,
+					epay_merchant_disabled: m.epay_merchant_disabled,
+					epay_network: m.epay_network,
+					epay_invalid: m.epay_invalid,
+				};
+				toast.error((reasons[reason] ?? m.epay_invalid)());
+			}
 			await refresh();
 		},
 		onError: showError,
@@ -611,18 +623,14 @@ function channelFormSchema(editing: boolean) {
 			label: m.payment_channels_epusdt_token(),
 			tooltip: m.payment_channels_epusdt_asset_hint(),
 			hidden: (values: Record<string, unknown>) =>
-				values.type !== "gmpay" &&
-				values.type !== "epay" &&
-				values.type !== "cryptomus",
+				values.type !== "gmpay" && values.type !== "cryptomus",
 		},
 		{
 			name: "defaultNetwork",
 			label: m.payment_channels_epusdt_network(),
 			tooltip: m.payment_channels_epusdt_asset_hint(),
 			hidden: (values: Record<string, unknown>) =>
-				values.type !== "gmpay" &&
-				values.type !== "epay" &&
-				values.type !== "cryptomus",
+				values.type !== "gmpay" && values.type !== "cryptomus",
 		},
 	];
 }

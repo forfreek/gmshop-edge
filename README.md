@@ -471,3 +471,11 @@ instance. Its machine-readable source is [OpenAPI YAML](public/openapi.yaml).
 ## License
 
 GMShop Edge is licensed under [AGPL-3.0](LICENSE).
+
+## Changsheng EPay V1
+
+Select EPay, enter `https://changshengpay.com` as the base URL and supply a numeric PID and merchant key. Choose `alipay`, `wxpay` or `qqpay`. Fee currency is for reporting only. Orders and top-ups on the Changsheng apex and www hosts use CNY. Other base currencies require a valid exchange rate. Verify the payment amount on the order.
+
+Health checks query the merchant API and record safe failure reasons in the admin audit log. Keep signed browser checkout links private. The order detail lookup only displays provider status. Fulfillment requires a verified notification matching the order and amount. Check compatibility with other EPay services because legacy extensions are omitted. No database migration is required.
+
+Manually verify merchant status, checkout, order lookup and callbacks against the [Changsheng V1 documentation](https://changshengpay.com/doc_old.html#pay0). Live payments never run automatically.

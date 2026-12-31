@@ -10,8 +10,12 @@ import {
 	paidOrderGuard,
 	type StatementGuard,
 } from "#/features/shop-orders/server/order-guard";
-import type { PaymentWebhookEvent } from "#/features/shop-payments/provider";
+import {
+	epayCredentialSchema,
+	type PaymentWebhookEvent,
+} from "#/features/shop-payments/provider";
 import { getPaymentProvider } from "#/features/shop-payments/providers";
+import { isChangsheng } from "#/features/shop-payments/providers/epay";
 import { epusdtMerchantOrderId } from "#/features/shop-payments/providers/epusdt";
 import { walletMutationStatements } from "#/features/wallet/server/ledger";
 import { DomainError } from "#/lib/domain-error";
@@ -129,13 +133,18 @@ export async function createShopPayment(
 		);
 	if (context.order_status !== "pending_payment")
 		throw new DomainError("order_not_payable", 409, "Order cannot be paid");
+	const credential = await loadCredential(db, context.credential_encrypted);
 	const quote = await quotePaymentCurrency(db, {
 		amountMinor: context.amount_minor,
 		currency: context.currency,
 		currencyDecimals: context.currency_decimals,
-		paymentCurrency: input.paymentCurrency ?? context.currency,
+		paymentCurrency:
+			context.provider === "epay" &&
+			isChangsheng(epayCredentialSchema.parse(credential))
+				? "CNY"
+				: (input.paymentCurrency ?? context.currency),
 	});
-	const credential = await loadCredential(db, context.credential_encrypted);
+
 	const attemptId = crypto.randomUUID();
 	const now = Date.now();
 	const claimed = await db
@@ -224,6 +233,16 @@ export async function createShopPayment(
 			.run();
 		return { id: attemptId, status: "pending", ...payment };
 	} catch (error) {
+		if (context.provider === "epay")
+			console.warn(
+				JSON.stringify({
+					event: "epay.create_failed",
+					code:
+						error instanceof DomainError
+							? error.code
+							: "provider_create_failed",
+				}),
+			);
 		await db
 			.prepare(
 				"UPDATE payment_attempts SET status = 'failed', failure_code = 'provider_create_failed', updated_at = ? WHERE id = ?",
@@ -310,11 +329,16 @@ export async function createWalletTopupPayment(
 			404,
 			"Payment channel unavailable",
 		);
+	const credential = await loadCredential(db, context.credential_encrypted);
 	const quote = await quotePaymentCurrency(db, {
 		amountMinor: input.amountMinor,
 		currency: context.currency,
 		currencyDecimals: context.currency_decimals,
-		paymentCurrency: input.paymentCurrency ?? context.currency,
+		paymentCurrency:
+			context.provider === "epay" &&
+			isChangsheng(epayCredentialSchema.parse(credential))
+				? "CNY"
+				: (input.paymentCurrency ?? context.currency),
 	});
 	const topupId = crypto.randomUUID();
 	const attemptId = crypto.randomUUID();
@@ -357,7 +381,6 @@ export async function createWalletTopupPayment(
 			),
 	]);
 	try {
-		const credential = await loadCredential(db, context.credential_encrypted);
 		const payment = await getPaymentProvider(context.provider).createPayment(
 			{
 				attemptId,
@@ -397,6 +420,16 @@ export async function createWalletTopupPayment(
 			.run();
 		return { topupId, id: attemptId, status: "pending", ...payment };
 	} catch (error) {
+		if (context.provider === "epay")
+			console.warn(
+				JSON.stringify({
+					event: "epay.create_failed",
+					code:
+						error instanceof DomainError
+							? error.code
+							: "provider_create_failed",
+				}),
+			);
 		await db.batch([
 			db
 				.prepare(
@@ -1222,6 +1255,46 @@ export async function completeWalletStoreOrder(
 		);
 	}
 	return { duplicate: false, status: "paid" };
+}
+
+export async function queryEpayAttempt(
+	db: D1Database,
+	id: string,
+	fetcher: typeof fetch = fetch,
+) {
+	const attempt = await db
+		.prepare(
+			"SELECT pa.amount_minor,pa.currency,pa.provider_payment_id,pc.credential_encrypted FROM payment_attempts pa JOIN payment_channels pc ON pc.id=pa.channel_id WHERE pa.id=? AND pa.order_id IS NOT NULL AND pc.provider='epay' LIMIT 1",
+		)
+		.bind(id)
+		.first<{
+			amount_minor: string;
+			currency: string;
+			provider_payment_id: string | null;
+			credential_encrypted: string | null;
+		}>();
+	if (!attempt?.provider_payment_id)
+		throw new DomainError(
+			"payment_attempt_not_found",
+			404,
+			"Payment attempt unavailable",
+		);
+	const credential = await loadCredential(db, attempt.credential_encrypted);
+	const payment = await getPaymentProvider("epay").queryPayment(
+		attempt.provider_payment_id,
+		credential,
+		fetcher,
+	);
+	if (
+		payment.amountMinor !== attempt.amount_minor ||
+		(payment.currency && payment.currency !== attempt.currency)
+	)
+		throw new DomainError(
+			"payment_amount_mismatch",
+			400,
+			"Payment amount mismatch",
+		);
+	return payment.status;
 }
 
 async function loadCredential(db: D1Database, encrypted: string | null) {

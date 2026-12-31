@@ -3,10 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decryptDeliveryContent } from "#/features/fulfillment/secrets";
 import { processDelivery } from "#/features/fulfillment/server/process";
 import type { PaymentWebhookEvent } from "#/features/shop-payments/provider";
+import { signEpay } from "#/features/shop-payments/providers/epay";
 import {
 	createShopPayment,
 	processShopPaymentEvent,
+	queryEpayAttempt,
 } from "#/features/shop-payments/server/service";
+import { handleShopPaymentWebhookRequest } from "#/features/shop-payments/server/webhook";
 import { revealStoreDelivery } from "#/features/storefront/server/delivery-reveal";
 import { encryptSecret } from "#/lib/secrets";
 import { applyMigrations } from "./migrations";
@@ -32,6 +35,164 @@ describe("shop payment fulfillment", { timeout: 30_000 }, () => {
 	});
 
 	afterEach(async () => miniflare.dispose());
+
+	it("quotes Changsheng in CNY, rejects unavailable rates and queries without settling", async () => {
+		const encrypted = await encryptSecret(
+			JSON.stringify({
+				baseUrl: "https://changshengpay.com",
+				pid: "1000",
+				secretKey: "test-epay-merchant-key",
+			}),
+			"commerce-test-secret",
+			"payment-credential",
+		);
+		await database.batch([
+			database
+				.prepare(
+					"UPDATE payment_channels SET provider='epay',credential_encrypted=? WHERE id=?",
+				)
+				.bind(encrypted, channelId),
+			database
+				.prepare(
+					"UPDATE shop_orders SET currency='USD',total_minor='140' WHERE id=?",
+				)
+				.bind(orderId),
+			database.prepare("UPDATE exchange_rates SET enabled=0"),
+		]);
+		const input = {
+			orderId,
+			channelId,
+			paymentCurrency: "USD",
+			idempotencyKey: "changsheng-test",
+			successUrl: "https://shop.example/ok",
+			cancelUrl: "https://shop.example/cancel",
+		};
+		await expect(createShopPayment(database, input)).rejects.toMatchObject({
+			code: "exchange_rate_unavailable",
+		});
+		await database.prepare("UPDATE exchange_rates SET enabled=1").run();
+		const payment = await createShopPayment(database, input);
+		const url = new URL(payment.checkoutUrl ?? "");
+		expect(url.searchParams.get("money")).toBe("10.00");
+		const reply = (money: string) =>
+			Response.json({
+				code: 1,
+				pid: "1000",
+				money,
+				status: 1,
+				trade_no: "test-trade",
+				out_trade_no: url.searchParams.get("out_trade_no"),
+			});
+		await expect(
+			queryEpayAttempt(database, payment.id, async () => reply("9.99")),
+		).rejects.toMatchObject({ code: "payment_amount_mismatch" });
+		expect(
+			await queryEpayAttempt(database, payment.id, async () => reply("10.00")),
+		).toBe("succeeded");
+		expect(
+			await database
+				.prepare(
+					"SELECT currency,amount_minor,exchange_rate_direction,status FROM payment_attempts WHERE id=?",
+				)
+				.bind(payment.id)
+				.first(),
+		).toEqual({
+			currency: "CNY",
+			amount_minor: "1000",
+			exchange_rate_direction: "divide",
+			status: "pending",
+		});
+	});
+	it("settles a browser EPay checkout by merchant reference and acknowledges duplicate callbacks once", async () => {
+		const secretKey = "test-epay-merchant-key";
+		const encrypted = await encryptSecret(
+			JSON.stringify({
+				baseUrl: "https://pay.example/epay",
+				pid: "1000",
+				secretKey,
+			}),
+			"commerce-test-secret",
+			"payment-credential",
+		);
+		await database
+			.prepare(
+				"UPDATE payment_channels SET provider = 'epay', credential_encrypted = ? WHERE id = ?",
+			)
+			.bind(encrypted, channelId)
+			.run();
+		const fetcher = vi.fn<typeof fetch>();
+		const payment = await createShopPayment(
+			database,
+			{
+				orderId,
+				channelId,
+				idempotencyKey: "epay-browser-checkout",
+				successUrl: "https://shop.example/orders/GM100001",
+				cancelUrl: "https://shop.example/orders/GM100001",
+			},
+			fetcher,
+		);
+		expect(fetcher).not.toHaveBeenCalled();
+		const checkout = new URL(payment.checkoutUrl ?? "");
+		expect(checkout.pathname).toBe("/epay/submit.php");
+		const sendBatch = vi.fn(async () => undefined);
+		const env = {
+			DB: database,
+			COMMERCE_QUEUE: { send: vi.fn(), sendBatch } as unknown as Queue,
+		};
+		function callback(money: string) {
+			const params = {
+				pid: "1000",
+				trade_no: "epay-platform-trade",
+				out_trade_no: checkout.searchParams.get("out_trade_no") ?? "",
+				money,
+				trade_status: "TRADE_SUCCESS",
+				sign_type: "MD5",
+			};
+			return new Request(
+				`${checkout.searchParams.get("notify_url")}?${new URLSearchParams({ ...params, sign: signEpay(params, secretKey) })}`,
+			);
+		}
+		const mismatched = await handleShopPaymentWebhookRequest(
+			callback("9.99"),
+			channelId,
+			env,
+		);
+		expect(mismatched.status).toBe(400);
+		expect(sendBatch).not.toHaveBeenCalled();
+		for (let count = 0; count < 2; count++) {
+			const response = await handleShopPaymentWebhookRequest(
+				callback("10.00"),
+				channelId,
+				env,
+			);
+			expect(response.status).toBe(200);
+			expect(await response.text()).toBe("success");
+		}
+		expect(sendBatch).toHaveBeenCalledTimes(1);
+		expect(
+			await database
+				.prepare(
+					"SELECT status, provider_payment_id FROM payment_attempts WHERE id = ?",
+				)
+				.bind(payment.id)
+				.first(),
+		).toEqual({
+			status: "succeeded",
+			provider_payment_id: "epay-platform-trade",
+		});
+		expect(
+			await database
+				.prepare("SELECT status FROM shop_orders WHERE id = ?")
+				.bind(orderId)
+				.first(),
+		).toEqual({ status: "paid" });
+		expect(
+			await database
+				.prepare("SELECT COUNT(*) AS count FROM delivery_records")
+				.first(),
+		).toEqual({ count: 1 });
+	});
 
 	it("creates a converted payment with an immutable exchange-rate snapshot", async () => {
 		const fetcher = vi.fn(

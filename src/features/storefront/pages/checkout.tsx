@@ -244,7 +244,12 @@ export function StorefrontCheckoutPage() {
 				params: { orderNumber: order.orderNumber },
 			});
 		},
-		onError: () => toast.error(m.store_checkout_failed()),
+		onError: (error) =>
+			toast.error(
+				"code" in error && error.code === "exchange_rate_unavailable"
+					? m.payment_rate_missing()
+					: m.store_checkout_failed(),
+			),
 	});
 
 	function submit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
