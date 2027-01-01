@@ -107,7 +107,10 @@ if (tool === "vite" && process.env.WORKERS_CI === "1") {
 		}
 	});
 
-	afterEach(async () => rm(fixtureDirectory, { recursive: true, force: true }));
+	// A failing build can exit while a sibling Wrangler stub is still writing its log.
+	afterEach(() =>
+		rm(fixtureDirectory, { recursive: true, force: true, maxRetries: 3 }),
+	);
 
 	it("declares every runtime binding used by GMShop Edge", async () => {
 		const config = JSON.parse(
