@@ -63,7 +63,6 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 		const title =
 			loaderData?.title ??
 			`${loaderData?.name ?? "GMShop Edge"} – ${m.app_title_description()}`;
-		const logoUrl = loaderData?.logoUrl ?? "/favicon.png";
 		return {
 			meta: [
 				{
@@ -112,11 +111,14 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 				},
 				{
 					rel: "icon",
-					href: logoUrl,
+					href: "/favicon.png",
+					type: "image/png",
+					sizes: "96x96",
 				},
 				{
 					rel: "apple-touch-icon",
-					href: logoUrl,
+					href: "/apple-touch-icon.png",
+					sizes: "180x180",
 				},
 				{
 					rel: "manifest",
